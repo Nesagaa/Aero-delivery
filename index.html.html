@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Aero Delivery – Prototype Simulation</title>
+<meta name="claude:search" content="A 3D prototype simulation of Aero Delivery: an autonomous heavy-lift drone flies from a warehouse through a city, avoids obstacles using six-direction proximity rays, docks on a street kiosk hatch, and the recipient collects the parcel with an OTP. Also known as a drone delivery digital twin or last-mile logistics demo.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#0b1220;--panel:rgba(12,20,36,.82);--tx:#e8eefc;--mut:#8fa3c7;--ac:#35d0ff;--ok:#3ddc97;--warn:#ffb020;--bad:#ff5468;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.p{position:fixed;background:var(--panel);border:1px solid rgba(120,160,255,.25);border-radius:12px;padding:12px 14px;backdrop-filter:blur(6px);font-size:13px}
+#title{top:calc(env(safe-area-inset-top,0px) + 10px);left:10px}
+#title b{font-size:16px;letter-spacing:.08em}#title span{display:block;color:var(--mut);font-size:11px;margin-top:2px}
+#steps{top:calc(env(safe-area-inset-top,0px) + 10px);right:10px;width:230px}
+.st{display:flex;gap:8px;align-items:center;padding:4px 0;color:var(--mut)}
+.st i{width:22px;height:22px;border-radius:50%;border:1px solid var(--mut);display:grid;place-items:center;font-style:normal;font-size:11px;flex:none}
+.st.on{color:var(--tx)}.st.on i{background:var(--ac);color:#04121c;border-color:var(--ac)}
+.st.done i{background:var(--ok);color:#04121c;border-color:var(--ok)}
+#tel{bottom:calc(env(safe-area-inset-bottom,0px) + 10px);left:10px;width:250px;font-variant-numeric:tabular-nums}
+#tel div{display:flex;justify-content:space-between;padding:2px 0}#tel span{color:var(--mut)}
+#alert{display:none;margin-top:6px;padding:5px 8px;border-radius:8px;background:rgba(255,84,104,.2);color:var(--bad);font-weight:600;font-size:12px}
+#otp{bottom:calc(env(safe-area-inset-bottom,0px) + 10px);right:10px;text-align:center;min-width:170px}
+#otp small{color:var(--mut);display:block}#otpv{font-size:28px;letter-spacing:.3em;font-weight:700;color:var(--warn);margin:4px 0;font-variant-numeric:tabular-nums}
+#kst{font-size:12px;color:var(--ok)}
+#ctl{bottom:calc(env(safe-area-inset-bottom,0px) + 10px);left:50%;transform:translateX(-50%);display:flex;gap:6px;padding:8px}
+button{background:#17233f;color:var(--tx);border:1px solid rgba(120,160,255,.3);border-radius:8px;padding:6px 10px;font-size:12px;cursor:pointer}
+button.a{background:var(--ac);color:#04121c;border-color:var(--ac)}
+@media(max-width:760px){#steps{display:none}#tel{width:190px;font-size:11px}#ctl{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 62px);left:10px;transform:none;flex-wrap:wrap;max-width:230px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="p" id="title"><b>AERO DELIVERY</b><span>Prototype simulation · AI-powered UAV + OTP street collector</span></div>
+<div class="p" id="steps">
+<div class="st" data-s="1"><i>1</i>Waypoint Dispatch</div>
+<div class="st" data-s="2"><i>2</i>Sense-and-Avoid (6-dir)</div>
+<div class="st" data-s="3"><i>3</i>Precision Docking</div>
+<div class="st" data-s="4"><i>4</i>OTP Retrieval</div>
+</div>
+<div class="p" id="tel">
+<div><span>Phase</span><b id="ph">—</b></div>
+<div><span>Payload</span><b>12.0 kg</b></div>
+<div><span>Altitude</span><b id="alt">0.0 m</b></div>
+<div><span>Speed</span><b id="spd">0.0 m/s</b></div>
+<div><span>Nearest obstacle</span><b id="near">—</b></div>
+<div><span>Battery</span><b id="bat">100%</b></div>
+<div id="alert">⚠ OBSTACLE – AI REROUTE</div>
+</div>
+<div class="p" id="otp"><small>RECIPIENT OTP</small><div id="otpv">––––</div><div id="kst">Kiosk: idle</div></div>
+<div class="p" id="ctl">
+<button id="bo" class="a">Overview</button><button id="bf">Follow UAV</button><button id="bk">Kiosk</button>
+<button id="bp">Pause</button><button id="br">Replay</button>
+</div>
+<div id="err" style="display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);max-width:420px;padding:16px 18px;background:#2a1018;border:1px solid #ff5468;border-radius:12px;color:#ffd5db;font-size:14px;z-index:9"></div>
+<script>
+window.addEventListener('error',function(e){var d=document.getElementById('err');d.style.display='block';d.textContent='Script error: '+e.message});
+var U=['https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js','https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js'];
+(function load(i){if(window.THREE){boot();return}if(i>=U.length){var d=document.getElementById('err');d.style.display='block';d.textContent='Could not load three.js. Connect to the internet (or serve this file over http) and reload.';return}
+var s=document.createElement('script');s.src=U[i];s.onload=function(){boot()};s.onerror=function(){load(i+1)};document.head.appendChild(s)})(0);
+</script>
+<script>
+function boot(){
+const cv=document.getElementById('c');
+const R=new THREE.WebGLRenderer({canvas:cv,antialias:true,preserveDrawingBuffer:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;
+const S=new THREE.Scene();S.background=new THREE.Color(0x0b1220);S.fog=new THREE.Fog(0x0b1220,90,220);
+const cam=new THREE.PerspectiveCamera(50,1,.1,500);
+S.add(new THREE.HemisphereLight(0x9ec8ff,0x1a2238,.8));
+const sun=new THREE.DirectionalLight(0xffffff,.9);sun.position.set(40,70,30);sun.castShadow=true;
+sun.shadow.camera.left=-70;sun.shadow.camera.right=70;sun.shadow.camera.top=70;sun.shadow.camera.bottom=-70;sun.shadow.mapSize.set(2048,2048);S.add(sun);
+const M=(c,o)=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.7,metalness:.1},o||{}));
+// ground + roads
+const g=new THREE.Mesh(new THREE.PlaneGeometry(260,260),M(0x141c2e));g.rotation.x=-Math.PI/2;g.receiveShadow=true;S.add(g);
+const road=(x,z,w,d)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),M(0x232c42));m.rotation.x=-Math.PI/2;m.position.set(x,.02,z);m.receiveShadow=true;S.add(m)};
+[-12,12].forEach(x=>road(x,0,6,120));[-25,0,20].forEach(z=>road(0,z,120,6));
+// buildings
+const bl=[];let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+[-24,0,24].forEach(x=>[-12,10].forEach(z=>{for(let i=0;i<4;i++){const w=4.2,d=4.2,h=12+rnd()*12;
+const ox=(i%2?-1:1)*2.6,oz=(i<2?-1:1)*2.6;
+const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),M(new THREE.Color().setHSL(.6,.25,.2+rnd()*.12)));
+b.position.set(x+ox,h/2,z+oz);b.castShadow=b.receiveShadow=true;S.add(b);bl.push(b);
+for(let k=0;k<Math.floor(h/3);k++){const wn=new THREE.Mesh(new THREE.PlaneGeometry(3,.8),new THREE.MeshBasicMaterial({color:rnd()>.5?0xffd98a:0x35506e}));
+wn.position.set(0,-h/2+2+k*3,d/2+.02);b.add(wn)}}}));
+// labels
+function label(t,col){const c=document.createElement('canvas');c.width=256;c.height=64;const x=c.getContext('2d');x.fillStyle='rgba(8,14,26,.85)';x.fillRect(0,0,256,64);x.strokeStyle=col;x.lineWidth=3;x.strokeRect(1,1,254,62);x.fillStyle=col;x.font='bold 26px sans-serif';x.textAlign='center';x.fillText(t,128,42);
+const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false}));s.scale.set(10,2.5,1);return s}
+// warehouse
+const WH=new THREE.Vector3(-30,0,-25);
+const wh=new THREE.Mesh(new THREE.BoxGeometry(12,4,9),M(0x3a4a6b));wh.position.set(WH.x,2,WH.z);wh.castShadow=true;S.add(wh);
+const wpad=new THREE.Mesh(new THREE.CylinderGeometry(2,2,.2,32),M(0x35d0ff,{emissive:0x0a5a70}));wpad.position.set(WH.x,4.1,WH.z);S.add(wpad);
+const l1=label('WAREHOUSE','#35d0ff');l1.position.set(WH.x,9,WH.z);S.add(l1);
+// kiosk
+const K=new THREE.Vector3(24,0,20);
+const kiosk=new THREE.Group();kiosk.position.copy(K);S.add(kiosk);
+const kb=new THREE.Mesh(new THREE.BoxGeometry(3.2,3,3.2),M(0x2b3a58,{metalness:.4}));kb.position.y=1.5;kb.castShadow=true;kiosk.add(kb);
+const lid=new THREE.Mesh(new THREE.BoxGeometry(3.2,.15,1.6),M(0x35d0ff,{emissive:0x0a5a70}));lid.position.set(0,3.08,.8);kiosk.add(lid);
+const lid2=lid.clone();lid2.position.z=-.8;kiosk.add(lid2);
+const bay=new THREE.Mesh(new THREE.BoxGeometry(2.6,.1,2.6),new THREE.MeshBasicMaterial({color:0x05080f}));bay.position.y=3.03;kiosk.add(bay);
+const term=new THREE.Mesh(new THREE.BoxGeometry(1.2,.9,.12),new THREE.MeshBasicMaterial({color:0xffb020}));term.position.set(0,1.9,1.66);kiosk.add(term);
+const door=new THREE.Mesh(new THREE.BoxGeometry(1.8,1.4,.1),M(0x516385));door.geometry.translate(.9,0,0);door.position.set(-.9,.9,1.62);kiosk.add(door);
+const kl=label('AERO KIOSK','#3ddc97');kl.position.set(K.x,7.5,K.z);S.add(kl);
+const klight=new THREE.PointLight(0x3ddc97,0,12);klight.position.set(0,3.5,0);kiosk.add(klight);
+// parcel
+const parcel=new THREE.Mesh(new THREE.BoxGeometry(1.5,1.1,1.5),M(0xc89a5b));parcel.castShadow=true;S.add(parcel);
+// drone
+const D=new THREE.Group();S.add(D);
+D.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(1.6,.5,1.6),M(0xe8eefc,{metalness:.3})),{castShadow:true}));
+const rot=[];[[1,1],[-1,1],[1,-1],[-1,-1]].forEach(([a,b])=>{
+const arm=new THREE.Mesh(new THREE.BoxGeometry(2.4,.12,.12),M(0x222a3d));arm.position.set(a*.8,0,b*.8);arm.rotation.y=Math.atan2(-b,a);D.add(arm);
+const r=new THREE.Mesh(new THREE.CylinderGeometry(1,1,.04,24),new THREE.MeshBasicMaterial({color:0x35d0ff,transparent:true,opacity:.35}));r.position.set(a*1.55,.2,b*1.55);D.add(r);rot.push(r)});
+const led=new THREE.Mesh(new THREE.SphereGeometry(.15),new THREE.MeshBasicMaterial({color:0x3ddc97}));led.position.set(0,.3,.8);D.add(led);
+// sensor rays
+const DIRS=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]].map(a=>new THREE.Vector3(...a));
+const RL=7,rg=new THREE.BufferGeometry();rg.setAttribute('position',new THREE.BufferAttribute(new Float32Array(36),3));rg.setAttribute('color',new THREE.BufferAttribute(new Float32Array(36),3));
+const rays=new THREE.LineSegments(rg,new THREE.LineBasicMaterial({vertexColors:true}));rays.frustumCulled=false;S.add(rays);
+const rc=new THREE.Raycaster();rc.far=RL;
+// unknown obstacle
+const obs=new THREE.Mesh(new THREE.SphereGeometry(2,24,16),new THREE.MeshBasicMaterial({color:0xff5468,transparent:true,opacity:.55,wireframe:false}));S.add(obs);
+// flight path
+const P=[[-30,4.6,-25],[-30,10,-25],[-12,10,-25],[-12,10,-6],[-12,10,0],[0,10,0],[12,10,0],[12,10,12],[12,10,20],[20,10,20],[24,7,20],[24,5.2,20]].map(a=>new THREE.Vector3(...a));
+const curve=new THREE.CatmullRomCurve3(P,false,'centripetal');
+const pl=new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(200)),new THREE.LineDashedMaterial({color:0x35d0ff,dashSize:1,gapSize:.8,transparent:true,opacity:.5}));pl.computeLineDistances();S.add(pl);
+const U0=.45,OBS=curve.getPointAt(U0).clone();obs.position.copy(OBS);
+// person
+const person=new THREE.Group();const pb=new THREE.Mesh(new THREE.CylinderGeometry(.35,.35,1.6,12),M(0xff8a5b));pb.position.y=.9;person.add(pb);S.add(person);
+// timeline (seconds)
+const T={disp:2,fly0:2,fly1:28,hatchO:28,drop0:29.5,drop1:31.5,hatchC:32.5,leave:34.5,walk0:33,walk1:37,otp1:39.5,door:40.5,coll1:43.5,end:47};
+const sm=x=>x*x*(3-2*x),cl=(x,a,b)=>Math.min(1,Math.max(0,(x-a)/(b-a)));
+let t=0,paused=false,otpCode='––––',prev=new THREE.Vector3(),vel=0,bat=100;
+const el=id=>document.getElementById(id);
+const startP=new THREE.Vector3(K.x+8,0,K.z+9),termP=new THREE.Vector3(K.x,0,K.z+2.6),endP=new THREE.Vector3(K.x+10,0,K.z+12);
+function phase(){return t<T.fly0?1:t<20?2:t<T.otp1-7?3:4}
+function update(dt){
+ const prevPos=D.position.clone();
+ // drone position
+ let u=sm(cl(t,T.fly0,T.fly1));
+ const dp=curve.getPointAt(u);
+ const bump=4*Math.exp(-Math.pow((u-U0)/.035,2));dp.y+=bump;
+ if(t>T.leave){const k=sm(cl(t,T.leave,T.leave+3));dp.y+=k*6}
+ D.position.copy(dp);
+ const tan=curve.getTangentAt(Math.min(u,.999));D.rotation.y=Math.atan2(tan.x,tan.z);
+ D.rotation.z=-tan.x*.1;rot.forEach((r,i)=>r.rotation.y+=dt*40);
+ // kiosk lid
+ const lo=sm(cl(t,T.hatchO,T.hatchO+1.2))-sm(cl(t,T.hatchC,T.hatchC+1.2));
+ lid.position.z=.8+lo*1.7;lid2.position.z=-.8-lo*1.7;
+ // parcel
+ if(t<T.drop0){parcel.position.set(D.position.x,D.position.y-.95,D.position.z);parcel.rotation.y=D.rotation.y}
+ else{const k=sm(cl(t,T.drop0,T.drop1));
+  if(t<T.coll1-3){parcel.position.set(K.x,5.2-k*3.2,K.z);parcel.rotation.y=0}}
+ // OTP / person
+ const sent=t>T.hatchC;otpCode=sent?(t>T.walk1?(t<T.walk1+Math.min(2.4,2.4)?(('4827').slice(0,Math.floor(cl(t,T.walk1,T.otp1)*4+.0001))+'––––').slice(0,4):'4827'):'4827'):'––––';
+ el('otpv').textContent=otpCode;
+ const wk=sm(cl(t,T.walk0,T.walk1));
+ person.visible=t>T.walk0-.1;
+ if(t<T.coll1){person.position.lerpVectors(startP,termP,wk)}else{person.position.lerpVectors(termP,endP,sm(cl(t,T.coll1,T.end-.5)))}
+ door.rotation.y=-sm(cl(t,T.door,T.door+1))*1.7+sm(cl(t,T.coll1+.5,T.coll1+1.5))*1.7;
+ if(t>T.door&&t<T.coll1+.5){const k=sm(cl(t,T.door+.8,T.coll1-.5));parcel.position.set(K.x,1.1,K.z+.3+k*2.4);parcel.rotation.y=0}
+ if(t>=T.coll1+.5)parcel.position.copy(person.position).add(new THREE.Vector3(.5,1.1,.3));
+ klight.intensity=t>T.hatchC&&t<T.coll1?1.6:0;
+ // kiosk status
+ el('kst').textContent=t<T.hatchO?'Kiosk: deck ready':t<T.hatchC?'Kiosk: hatch open · cargo locking':t<T.otp1?'Kiosk: LOCKED · awaiting OTP':t<T.coll1?'Kiosk: OTP verified · door open':'Kiosk: parcel collected ✓';
+ // obstacle
+ const near=Math.abs(u-U0)<.12&&t<T.fly1;obs.visible=t>T.fly0&&t<T.leave&&u<U0+.12;obs.scale.setScalar(1+.08*Math.sin(t*6));
+ el('alert').style.display=near?'block':'none';
+ // rays
+ const pa=rg.attributes.position.array,ca=rg.attributes.color.array;let mn=RL;
+ for(let i=0;i<6;i++){rc.set(D.position,DIRS[i]);const h=rc.intersectObjects(bl,false)[0];let d=h?h.distance:RL;
+    const od=D.position.distanceTo(OBS)-2;if(obs.visible){const to=OBS.clone().sub(D.position);const pr=to.dot(DIRS[i]);if(pr>0){const q=to.clone().addScaledVector(DIRS[i],-pr).length();if(q<2)d=Math.min(d,Math.max(.1,pr-2))}}
+  if(i===3){const gd=D.position.y;d=Math.min(d,gd)}
+  mn=Math.min(mn,d);const c=d<2.5?[1,.33,.4]:d<4.5?[1,.69,.12]:[.24,.86,.6];
+  pa.set([D.position.x,D.position.y,D.position.z,D.position.x+DIRS[i].x*d,D.position.y+DIRS[i].y*d,D.position.z+DIRS[i].z*d],i*6);ca.set([...c,...c],i*6)}
+ rg.attributes.position.needsUpdate=rg.attributes.color.needsUpdate=true;rays.visible=t>T.fly0&&t<T.leave+3;
+ // HUD
+ vel=dt>0?prevPos.distanceTo(D.position)/dt:0;
+ el('alt').textContent=D.position.y.toFixed(1)+' m';el('spd').textContent=Math.min(vel,12).toFixed(1)+' m/s';
+ el('near').textContent=rays.visible?mn.toFixed(1)+' m':'—';
+ bat=100-Math.min(18,t*.4);el('bat').textContent=Math.round(bat)+'%';
+ const ph=phase();el('ph').textContent=['','01 Dispatch','02 Sense & Avoid','03 Docking','04 OTP Retrieval'][ph];
+ document.querySelectorAll('.st').forEach(e=>{const s=+e.dataset.s;e.className='st'+(s===ph?' on':s<ph?' done':'')});
+}
+// camera
+let mode='o',th=.9,ph=.75,rad=80,tgt=new THREE.Vector3(0,6,0);
+const modes={o:{r:80,th:.9,ph:.75},f:{r:22,th:2.4,ph:1.1},k:{r:20,th:.7,ph:1.2}};
+function setMode(m){mode=m;Object.assign(modes[m]);rad=modes[m].r;th=modes[m].th;ph=modes[m].ph;['o','f','k'].forEach(k=>el('b'+k).className=k===m?'a':'')}
+el('bo').onclick=()=>setMode('o');el('bf').onclick=()=>setMode('f');el('bk').onclick=()=>setMode('k');
+el('bp').onclick=e=>{paused=!paused;e.target.textContent=paused?'Resume':'Pause'};el('br').onclick=()=>{t=0};
+let dr=false,lx=0,ly=0;cv.addEventListener('pointerdown',e=>{dr=true;lx=e.clientX;ly=e.clientY});addEventListener('pointerup',()=>dr=false);
+addEventListener('pointermove',e=>{if(!dr)return;th-=(e.clientX-lx)*.006;ph=Math.min(1.5,Math.max(.15,ph-(e.clientY-ly)*.005));lx=e.clientX;ly=e.clientY});
+cv.addEventListener('wheel',e=>{e.preventDefault();rad=Math.min(150,Math.max(8,rad*(1+e.deltaY*.001)))},{passive:false});
+function resize(){const w=innerWidth,h=innerHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}addEventListener('resize',resize);resize();
+let last=performance.now();
+function loop(n){requestAnimationFrame(loop);const dt=Math.min(.05,(n-last)/1000);last=n;
+ if(!paused){t+=dt;if(t>T.end+1.5)t=0}
+ update(paused?0:dt);
+ const want=mode==='o'?new THREE.Vector3(0,6,0):mode==='f'?D.position:new THREE.Vector3(K.x,3,K.z);
+ tgt.lerp(want,.08);if(mode==='o'&&!dr)th+=dt*.03;
+ cam.position.set(tgt.x+rad*Math.sin(ph)*Math.sin(th),tgt.y+rad*Math.cos(ph),tgt.z+rad*Math.sin(ph)*Math.cos(th));cam.lookAt(tgt);
+ R.render(S,cam)}
+t=0;requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
